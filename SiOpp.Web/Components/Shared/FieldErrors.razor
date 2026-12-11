@@ -1,0 +1,17 @@
+@* Reusable list of validation messages for one field, shown under that input.
+   Razor HTML-encodes every message, so anything a user typed displays as text and never runs as script. *@
+@if (Messages is not null && Messages.Count > 0)
+{
+    <ul class="field-errors" role="alert">
+        @foreach (var message in Messages)
+        {
+            <li>@message</li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>Messages to show; nothing renders when empty.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Messages { get; set; }
+}

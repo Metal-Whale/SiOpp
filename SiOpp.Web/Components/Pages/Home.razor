@@ -1,0 +1,273 @@
+@* Landing page (from the Project Design mockup): the Software Development Intern Candidate List
+   and the single "Generate Opportunity Selection Report" button. *@
+@page "/"
+@rendermode InteractiveServer
+@inject CandidateService CandidateService
+@inject ReportService ReportService
+@inject DatabaseStatus DbStatus
+@inject DatabaseInitializer DbInitializer
+@inject NavigationManager Navigation
+
+<PageTitle>SiOpp - Opportunity Insight Solution</PageTitle>
+
+<SafeContent>
+    <section class="hero">
+        <h1>SiOpp</h1>
+        <p class="tagline">Opportunity Insight Solution</p>
+        <button type="button" class="btn btn-primary btn-large" @onclick="GenerateReportAsync" disabled="@(!CanGenerate)">
+            @(isGenerating ? "Generating..." : "Generate Opportunity Selection Report")
+        </button>
+        <p class="hint">@SelectedCount of @EligibleCount eligible candidate(s) selected.</p>
+    </section>
+
+    @if (!DbStatus.IsAvailable)
+    {
+        <div class="alert alert-error" role="alert">
+            <div><strong>Database unavailable.</strong> @DbStatus.Message</div>
+            <button type="button" class="btn btn-small" @onclick="RetryDatabaseAsync" disabled="@isRetrying">
+                @(isRetrying ? "Trying..." : "Try again")
+            </button>
+        </div>
+    }
+    else if (loadError is not null)
+    {
+        <div class="alert alert-error" role="alert">
+            <div>@loadError</div>
+            <button type="button" class="btn btn-small" @onclick="LoadAsync">Try again</button>
+        </div>
+    }
+
+    @if (generateError is not null)
+    {
+        <div class="alert alert-error" role="alert"><div>@generateError</div></div>
+    }
+
+    @if (lastResult is not null)
+    {
+        <div class="alert alert-warning" role="status">
+            <div>
+                <strong>Report generated for @lastResult.GeneratedCount candidate(s).</strong>
+                @if (lastResult.Skipped.Count > 0)
+                {
+                    <span>These candidates were skipped because their stored data failed validation:</span>
+                    <ul>
+                        @foreach (var skipped in lastResult.Skipped)
+                        {
+                            <li>@skipped.CandidateName: @(string.Join(" ", skipped.Reasons))</li>
+                        }
+                    </ul>
+                }
+                @if (lastResult.SkippedOpportunities > 0)
+                {
+                    <span>@lastResult.SkippedOpportunities opportunity record(s) failed validation and were not matched.</span>
+                }
+            </div>
+            <a class="btn btn-small" href="report">View report</a>
+        </div>
+    }
+
+    <section class="panel">
+        <div class="section-header">
+            <div>
+                <h2>Software Development Intern</h2>
+                <p class="subtitle">Candidate List</p>
+            </div>
+            <div class="section-actions">
+                <button type="button" class="btn btn-small" @onclick="SelectAll" disabled="@(EligibleCount == 0)">Select all</button>
+                <button type="button" class="btn btn-small" @onclick="SelectNone" disabled="@(SelectedCount == 0)">Clear selection</button>
+                <a class="btn btn-small" href="candidates/new">Add candidate</a>
+            </div>
+        </div>
+
+        @if (candidates is null)
+        {
+            <p class="loading">Loading candidates...</p>
+        }
+        else if (candidates.Count == 0)
+        {
+            <p class="empty">No candidates yet. Select <strong>Add candidate</strong> to create one.</p>
+        }
+        else
+        {
+            <ul class="candidate-grid">
+                @foreach (var item in candidates)
+                {
+                    var employee = item.Employee;
+                    var profile = employee.Profile;
+                    var id = employee.EmployeeId;
+
+                    <li class="candidate-card @(item.IsValid ? "" : "candidate-card-invalid")">
+                        <div class="candidate-card-top">
+                            <input type="checkbox" id="@($"select-{id}")" checked="@selected.Contains(id)"
+                                   disabled="@(!item.IsValid)" @onchange="@(e => ToggleSelection(id, e))" />
+                            <label class="candidate-name" for="@($"select-{id}")">@employee.Name</label>
+                            <a class="btn-link" href="@($"candidates/{id}")">Edit</a>
+                        </div>
+
+                        @if (profile is not null)
+                        {
+                            <p class="candidate-prefs">
+                                @profile.PreferredProgrammingLanguage &middot; @profile.PreferredProjectType &middot; @profile.PreferredProjectSubType
+                            </p>
+                        }
+
+                        @if (!item.IsValid)
+                        {
+                            <div class="data-warning" role="note">
+                                <strong>Stored data needs attention</strong>
+                                <ul>
+                                    @foreach (var error in item.StoredDataCheck.Errors)
+                                    {
+                                        <li>@error.Message</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        else if (profile?.Match1Opportunity is not null)
+                        {
+                            <p class="last-match">Top match: <strong>@profile.Match1Opportunity.OppName</strong> (@(profile.Match1Score)%)</p>
+                        }
+                        else
+                        {
+                            <p class="last-match muted">Not matched yet</p>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    @if (DbStatus.Verification is { } verification)
+    {
+        <p class="verification @(verification.HasProblems ? "verification-warn" : "")">
+            Stored data check at startup: @verification.CandidatesChecked candidate(s) and
+            @verification.OpportunitiesChecked opportunity record(s) verified;
+            @(verification.CandidateProblems + verification.OpportunityProblems) need attention.
+        </p>
+    }
+</SafeContent>
+
+@code {
+    private IReadOnlyList<CandidateListItem>? candidates;
+    private readonly HashSet<int> selected = new();
+    private ReportGenerationResult? lastResult;
+    private string? loadError;
+    private string? generateError;
+    private bool isGenerating;
+    private bool isRetrying;
+
+    /// <summary>Candidates whose stored data passed validation (only these can be matched).</summary>
+    private int EligibleCount => candidates?.Count(c => c.IsValid) ?? 0;
+
+    private int SelectedCount => selected.Count;
+
+    private bool CanGenerate => DbStatus.IsAvailable && !isGenerating && selected.Count > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    /// <summary>Loads the candidate list (with stored-data validation) and selects every valid candidate.</summary>
+    private async Task LoadAsync()
+    {
+        loadError = null;
+
+        if (!DbStatus.IsAvailable)
+        {
+            candidates = Array.Empty<CandidateListItem>();
+            return;
+        }
+
+        try
+        {
+            candidates = await CandidateService.ListAsync();
+            selected.Clear();
+            foreach (var item in candidates.Where(c => c.IsValid))
+            {
+                selected.Add(item.Employee.EmployeeId);
+            }
+        }
+        catch (ServiceException ex)
+        {
+            // The service already logged the details; show only the safe message.
+            loadError = ex.Message;
+            candidates = Array.Empty<CandidateListItem>();
+        }
+    }
+
+    private void ToggleSelection(int employeeId, ChangeEventArgs e)
+    {
+        if (e.Value is bool isChecked && isChecked)
+        {
+            selected.Add(employeeId);
+        }
+        else
+        {
+            selected.Remove(employeeId);
+        }
+    }
+
+    private void SelectAll()
+    {
+        foreach (var item in candidates?.Where(c => c.IsValid) ?? Enumerable.Empty<CandidateListItem>())
+        {
+            selected.Add(item.Employee.EmployeeId);
+        }
+    }
+
+    private void SelectNone() => selected.Clear();
+
+    /// <summary>
+    /// Ranks the selected candidates, saves the results and opens the report.
+    /// If any records were skipped, stays here and explains why.
+    /// </summary>
+    private async Task GenerateReportAsync()
+    {
+        if (!CanGenerate)
+        {
+            return;
+        }
+
+        isGenerating = true;
+        generateError = null;
+        lastResult = null;
+
+        try
+        {
+            var result = await ReportService.GenerateAsync(selected.ToList());
+            if (result.Skipped.Count == 0 && result.SkippedOpportunities == 0)
+            {
+                Navigation.NavigateTo($"report?generated={result.GeneratedCount}");
+                return;
+            }
+
+            lastResult = result;
+            await LoadAsync();
+        }
+        catch (ServiceException ex)
+        {
+            generateError = ex.Message;
+        }
+        finally
+        {
+            isGenerating = false;
+        }
+    }
+
+    private async Task RetryDatabaseAsync()
+    {
+        isRetrying = true;
+        try
+        {
+            if (await DbInitializer.InitializeAsync())
+            {
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            isRetrying = false;
+        }
+    }
+}

@@ -1,0 +1,151 @@
+@* Create and update a project opportunity. Input is validated on the server by OpportunityValidator
+   before anything is saved; every problem is shown next to its field. *@
+@page "/opportunities/new"
+@page "/opportunities/{OppId:int}"
+@rendermode InteractiveServer
+@inject OpportunityService OpportunityService
+@inject NavigationManager Navigation
+
+<PageTitle>@Title - SiOpp</PageTitle>
+
+<SafeContent>
+    <div class="page-intro">
+        <h1>@Title</h1>
+        <p>A new project from a business partnership. Language, type and sub-type are used for matching.</p>
+    </div>
+
+    @if (notFound)
+    {
+        <div class="alert alert-error" role="alert">
+            <div>That opportunity doesn't exist. It may have been removed.</div>
+            <a class="btn btn-small" href="opportunities">Back to opportunities</a>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <p class="loading">Loading opportunity...</p>
+    }
+    else
+    {
+        if (hadStoredProblems)
+        {
+            <div class="alert alert-warning" role="status">
+                <div>This opportunity's stored data failed validation. Fix the highlighted fields and save.</div>
+            </div>
+        }
+
+        <div class="panel form-panel">
+            <label class="field">
+                <span class="field-label">Opportunity name</span>
+                <input type="text" @bind="opportunity.OppName" maxlength="@OpportunityValidator.MaxNameLength" autocomplete="off" />
+            </label>
+            <FieldErrors Messages="@validation.MessagesFor(ValidationFields.OppName)" />
+
+            <ChoiceSelect Label="Programming language" @bind-Value="opportunity.PreferredLanguage"
+                          Choices="ChoiceLists.ProgrammingLanguages" Errors="@validation.MessagesFor(ValidationFields.Language)" />
+            <ChoiceSelect Label="Project type" @bind-Value="opportunity.Type"
+                          Choices="ChoiceLists.ProjectTypes" Errors="@validation.MessagesFor(ValidationFields.ProjectType)" />
+            <ChoiceSelect Label="Project sub-type" @bind-Value="opportunity.SubType"
+                          Choices="ChoiceLists.ProjectSubTypes" Errors="@validation.MessagesFor(ValidationFields.ProjectSubType)" />
+
+            <label class="field">
+                <span class="field-label">Description</span>
+                <textarea rows="4" @bind="opportunity.Description" maxlength="@OpportunityValidator.MaxDescriptionLength"></textarea>
+                <small class="hint">Up to @OpportunityValidator.MaxDescriptionLength characters.</small>
+            </label>
+            <FieldErrors Messages="@validation.MessagesFor(ValidationFields.Description)" />
+
+            <div class="actions">
+                <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@isSaving">
+                    @(isSaving ? "Saving..." : "Save opportunity")
+                </button>
+                <a class="btn" href="opportunities">Cancel</a>
+            </div>
+
+            @if (message is not null)
+            {
+                <p class="status status-error" role="alert">@message</p>
+            }
+        </div>
+    }
+</SafeContent>
+
+@code {
+    /// <summary>The opportunity to edit, or null when adding a new one.</summary>
+    [Parameter]
+    public int? OppId { get; set; }
+
+    private Opportunity opportunity = new();
+    private ValidationResult validation = new();
+    private string? message;
+    private bool isLoading;
+    private bool isSaving;
+    private bool notFound;
+    private bool hadStoredProblems;
+
+    private string Title => OppId is null ? "Add opportunity" : "Edit opportunity";
+
+    /// <summary>Loads the opportunity when editing, and shows any stored-data validation problems.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OppId is not int id)
+        {
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            var item = await OpportunityService.GetAsync(id);
+            if (item is null)
+            {
+                notFound = true;
+                return;
+            }
+
+            opportunity = item.Opportunity;
+            if (!item.IsValid)
+            {
+                validation = item.StoredDataCheck;
+                hadStoredProblems = true;
+            }
+        }
+        catch (ServiceException ex)
+        {
+            message = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    /// <summary>Saves through the service (which validates and verifies), then returns to the list.</summary>
+    private async Task SaveAsync()
+    {
+        if (isSaving)
+        {
+            return;
+        }
+
+        isSaving = true;
+        message = null;
+
+        try
+        {
+            var result = await OpportunityService.SaveAsync(opportunity);
+            if (result.Succeeded)
+            {
+                Navigation.NavigateTo("opportunities");
+                return;
+            }
+
+            validation = result.Validation ?? new ValidationResult();
+            message = result.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

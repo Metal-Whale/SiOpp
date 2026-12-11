@@ -1,0 +1,27 @@
+@* Reusable error boundary for interactive pages. If a component inside it throws while rendering,
+   the error is logged by Blazor and a friendly message with a Reset button replaces the content,
+   instead of the whole app failing. *@
+<ErrorBoundary @ref="boundary">
+    <ChildContent>
+        @ChildContent
+    </ChildContent>
+    <ErrorContent>
+        <div class="alert alert-error" role="alert">
+            <div>
+                <strong>Something went wrong on this page.</strong>
+                The problem has been logged. You can reset the page and keep working.
+            </div>
+            <button type="button" class="btn btn-small" @onclick="Recover">Reset the page</button>
+        </div>
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    private ErrorBoundary? boundary;
+
+    /// <summary>The protected page content.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private void Recover() => boundary?.Recover();
+}

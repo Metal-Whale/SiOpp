@@ -1,0 +1,28 @@
+@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Error - SiOpp</PageTitle>
+
+@* Generic error page used outside Development. It never shows exception details,
+   stack traces or database information; those go to the server log. *@
+<div class="page-intro">
+    <h1>Something went wrong</h1>
+    <p>An unexpected error occurred while processing your request. It has been logged.</p>
+    <p><a class="btn" href="">Back to SiOpp</a></p>
+    @if (ShowRequestId)
+    {
+        <p class="hint">Reference ID: <code>@RequestId</code></p>
+    }
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

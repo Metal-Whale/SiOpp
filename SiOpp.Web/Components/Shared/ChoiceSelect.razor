@@ -1,0 +1,46 @@
+@* Reusable labeled dropdown for a fixed list of choices (languages, project types, sub-types),
+   with its validation messages underneath. Supports two-way binding: @bind-Value="...". *@
+<label class="field">
+    <span class="field-label">@Label</span>
+    <select value="@Value" @onchange="OnChangedAsync">
+        <option value="">Choose...</option>
+        @foreach (var choice in Choices)
+        {
+            <option value="@choice">@choice</option>
+        }
+        @if (!string.IsNullOrEmpty(Value) && !Choices.Contains(Value))
+        {
+            @* A stored value that isn't in the list stays visible so the user can see what to fix. *@
+            <option value="@Value">@Value (not allowed)</option>
+        }
+    </select>
+</label>
+<FieldErrors Messages="@Errors" />
+
+@code {
+    /// <summary>Text shown above the dropdown.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The selected value.</summary>
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Raised when the selection changes (used by @bind-Value).</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>The allowed values.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Choices { get; set; } = Array.Empty<string>();
+
+    /// <summary>Validation messages for this field.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Errors { get; set; }
+
+    private async Task OnChangedAsync(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString() ?? string.Empty;
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

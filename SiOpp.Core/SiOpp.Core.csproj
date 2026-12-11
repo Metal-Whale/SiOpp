@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SiOpp.Core: plain C# business logic (models, validation, matching, reporting helpers).
+    It has no web or database dependencies, so it can be unit tested and reused in other projects.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SiOpp.Core</RootNamespace>
+    <!-- Builds the XML documentation file and warns about any public member without a doc comment. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,122 @@
+@* The "Candidate Opportunity Ranking" report from the Project Design: each candidate with their
+   top three opportunities ranked 1-3. It reads the results saved in the database, so the report is
+   still available after the program is closed and started again. *@
+@page "/report"
+@inject ReportService ReportService
+
+<PageTitle>Opportunity Ranking - SiOpp</PageTitle>
+
+<div class="page-intro">
+    <h1>Candidate Opportunity Ranking</h1>
+    <p>The top three opportunities for each candidate, ranked 1 to 3. Results are saved to each candidate's profile.</p>
+</div>
+
+@if (Generated is int generatedCount)
+{
+    <div class="alert alert-success" role="status">
+        <div>Report generated for @generatedCount candidate(s), saved to their profiles and verified.</div>
+    </div>
+}
+
+@if (ExportFailed)
+{
+    <div class="alert alert-error" role="alert">
+        <div>The CSV export couldn't be created right now. Please try again in a moment.</div>
+    </div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert-error" role="alert">
+        <div>@error</div>
+        <a class="btn btn-small" href="report">Try again</a>
+    </div>
+}
+else if (rows is null)
+{
+    <p class="loading">Loading report...</p>
+}
+else if (rows.Count == 0)
+{
+    <p class="empty">
+        No report has been generated yet. Go to the <a href="">candidate list</a> and select
+        <strong>Generate Opportunity Selection Report</strong>.
+    </p>
+}
+else
+{
+    <div class="report-actions">
+        @* download + data-enhance-nav="false" make the browser save the file instead of Blazor navigating. *@
+        <a class="btn btn-primary" href="report/export" download data-enhance-nav="false">Export CSV</a>
+        <a class="btn" href="">Back to candidates</a>
+        <span class="hint">Tip: use your browser's Print command for a paper copy.</span>
+    </div>
+
+    <table class="report-table">
+        <thead>
+            <tr>
+                <th scope="col">Candidate</th>
+                <th scope="col">Opportunity Ranking</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in rows)
+            {
+                <tr>
+                    <td>
+                        <strong>@row.CandidateName</strong>
+                        <div class="muted small">@row.Preferences</div>
+                        <div class="muted small">Generated @row.MatchedUtc.ToLocalTime().ToString("g")</div>
+                    </td>
+                    <td>
+                        @if (row.Rankings.Count == 0)
+                        {
+                            <span class="muted">No matching opportunities.</span>
+                        }
+                        else
+                        {
+                            <ol class="ranking">
+                                @foreach (var ranking in row.Rankings)
+                                {
+                                    <li>
+                                        <span class="opp-name">@ranking.OpportunityName</span>
+                                        <span class="score-pill @ScoreClass(ranking.Score)">@(ranking.Score)%</span>
+                                        <div class="muted small">@ranking.Summary</div>
+                                    </li>
+                                }
+                            </ol>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<ReportRow>? rows;
+    private string? error;
+
+    /// <summary>Set by the landing page after a report run: how many candidates were ranked.</summary>
+    [SupplyParameterFromQuery]
+    public int? Generated { get; set; }
+
+    /// <summary>Set by the CSV export endpoint if the export failed.</summary>
+    [SupplyParameterFromQuery]
+    public bool ExportFailed { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            rows = await ReportService.GetReportAsync();
+        }
+        catch (ServiceException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private static string ScoreClass(int score) =>
+        score >= 70 ? "score-high" : score >= 40 ? "score-mid" : "score-low";
+}

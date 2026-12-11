@@ -1,0 +1,181 @@
+@* Create and update a candidate (Employee + CandidateProfile). Input is validated on the server by
+   CandidateValidator before anything is saved; every problem is shown next to its field. *@
+@page "/candidates/new"
+@page "/candidates/{EmployeeId:int}"
+@rendermode InteractiveServer
+@inject CandidateService CandidateService
+@inject NavigationManager Navigation
+
+<PageTitle>@Title - SiOpp</PageTitle>
+
+<SafeContent>
+    <div class="page-intro">
+        <h1>@Title</h1>
+        <p>Personal details and the project preferences SiOpp uses for matching.</p>
+    </div>
+
+    @if (notFound)
+    {
+        <div class="alert alert-error" role="alert">
+            <div>That candidate doesn't exist. It may have been removed.</div>
+            <a class="btn btn-small" href="">Back to candidates</a>
+        </div>
+    }
+    else if (isLoading)
+    {
+        <p class="loading">Loading candidate...</p>
+    }
+    else
+    {
+        if (hadStoredProblems)
+        {
+            <div class="alert alert-warning" role="status">
+                <div>This candidate's stored data failed validation. Fix the highlighted fields and save.</div>
+            </div>
+        }
+
+        <div class="panel form-panel">
+            <h2>Personal details</h2>
+
+            <label class="field">
+                <span class="field-label">Name</span>
+                <input type="text" @bind="employee.Name" maxlength="@CandidateValidator.MaxNameLength" autocomplete="off" />
+            </label>
+            <FieldErrors Messages="@validation.MessagesFor(ValidationFields.Name)" />
+
+            <div class="field-row">
+                <div>
+                    <label class="field">
+                        <span class="field-label">Date of birth</span>
+                        <input type="date" @bind="employee.DateOfBirth" />
+                    </label>
+                    <FieldErrors Messages="@validation.MessagesFor(ValidationFields.DateOfBirth)" />
+                </div>
+                <div>
+                    <label class="field">
+                        <span class="field-label">Phone</span>
+                        <input type="tel" @bind="employee.Phone" maxlength="20" placeholder="(903) 555-0100" />
+                    </label>
+                    <FieldErrors Messages="@validation.MessagesFor(ValidationFields.Phone)" />
+                </div>
+            </div>
+
+            <label class="field">
+                <span class="field-label">Email</span>
+                <input type="email" @bind="employee.Email" maxlength="@CandidateValidator.MaxEmailLength" placeholder="name@example.com" />
+            </label>
+            <FieldErrors Messages="@validation.MessagesFor(ValidationFields.Email)" />
+
+            <h2>Project preferences</h2>
+
+            <ChoiceSelect Label="Most fluent programming language" @bind-Value="profile.PreferredProgrammingLanguage"
+                          Choices="ChoiceLists.ProgrammingLanguages" Errors="@validation.MessagesFor(ValidationFields.Language)" />
+            <ChoiceSelect Label="Preferred project type" @bind-Value="profile.PreferredProjectType"
+                          Choices="ChoiceLists.ProjectTypes" Errors="@validation.MessagesFor(ValidationFields.ProjectType)" />
+            <ChoiceSelect Label="Preferred project sub-type" @bind-Value="profile.PreferredProjectSubType"
+                          Choices="ChoiceLists.ProjectSubTypes" Errors="@validation.MessagesFor(ValidationFields.ProjectSubType)" />
+            <FieldErrors Messages="@validation.MessagesFor(ValidationFields.Record)" />
+
+            @if (!IsNew && profile.LastMatchedUtc is not null)
+            {
+                <p class="hint">Changing the project preferences clears this candidate's saved ranking until the report is generated again.</p>
+            }
+
+            <div class="actions">
+                <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@isSaving">
+                    @(isSaving ? "Saving..." : "Save candidate")
+                </button>
+                <a class="btn" href="">Cancel</a>
+            </div>
+
+            @if (message is not null)
+            {
+                <p class="status status-error" role="alert">@message</p>
+            }
+        </div>
+    }
+</SafeContent>
+
+@code {
+    /// <summary>The candidate to edit, or null when adding a new one.</summary>
+    [Parameter]
+    public int? EmployeeId { get; set; }
+
+    private Employee employee = new();
+    private CandidateProfile profile = new();
+    private ValidationResult validation = new();
+    private string? message;
+    private bool isLoading;
+    private bool isSaving;
+    private bool notFound;
+    private bool hadStoredProblems;
+
+    private bool IsNew => EmployeeId is null;
+
+    private string Title => IsNew ? "Add candidate" : "Edit candidate";
+
+    /// <summary>Loads the candidate when editing, and shows any stored-data validation problems.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EmployeeId is not int id)
+        {
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            var item = await CandidateService.GetAsync(id);
+            if (item is null)
+            {
+                notFound = true;
+                return;
+            }
+
+            employee = item.Employee;
+            profile = item.Employee.Profile ?? new CandidateProfile();
+            if (!item.IsValid)
+            {
+                validation = item.StoredDataCheck;
+                hadStoredProblems = true;
+            }
+        }
+        catch (ServiceException ex)
+        {
+            message = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    /// <summary>Saves through the service (which validates and verifies), then returns to the list.</summary>
+    private async Task SaveAsync()
+    {
+        if (isSaving)
+        {
+            return;
+        }
+
+        isSaving = true;
+        message = null;
+
+        try
+        {
+            var result = await CandidateService.SaveAsync(employee, profile);
+            if (result.Succeeded)
+            {
+                Navigation.NavigateTo("/");
+                return;
+            }
+
+            validation = result.Validation ?? new ValidationResult();
+            message = result.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

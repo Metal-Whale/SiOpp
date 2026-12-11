@@ -1,0 +1,98 @@
+@* Lists every project opportunity. Each stored record is validated as it loads, and any record
+   that fails is flagged here and left out of matching until it is fixed. *@
+@page "/opportunities"
+@inject OpportunityService OpportunityService
+
+<PageTitle>Opportunities - SiOpp</PageTitle>
+
+<div class="page-intro">
+    <h1>Project opportunities</h1>
+    <p>New projects from business partnerships that SiOpp matches candidates against.</p>
+</div>
+
+<div class="report-actions">
+    <a class="btn btn-primary" href="opportunities/new">Add opportunity</a>
+</div>
+
+@if (error is not null)
+{
+    <div class="alert alert-error" role="alert">
+        <div>@error</div>
+        <a class="btn btn-small" href="opportunities">Try again</a>
+    </div>
+}
+else if (items is null)
+{
+    <p class="loading">Loading opportunities...</p>
+}
+else if (items.Count == 0)
+{
+    <p class="empty">No opportunities yet. Select <strong>Add opportunity</strong> to create one.</p>
+}
+else
+{
+    if (items.Any(i => !i.IsValid))
+    {
+        <div class="alert alert-warning" role="status">
+            <div>@(items.Count(i => !i.IsValid)) opportunity record(s) failed validation and won't be matched until they're fixed.</div>
+        </div>
+    }
+
+    <table class="report-table">
+        <thead>
+            <tr>
+                <th scope="col">Opportunity</th>
+                <th scope="col">Language</th>
+                <th scope="col">Type</th>
+                <th scope="col">Sub-type</th>
+                <th scope="col">Description</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in items)
+            {
+                var opportunity = item.Opportunity;
+                <tr class="@(item.IsValid ? "" : "row-invalid")">
+                    <td>
+                        <strong>@opportunity.OppName</strong>
+                        @if (!item.IsValid)
+                        {
+                            <div class="data-warning">
+                                <strong>Stored data needs attention</strong>
+                                <ul>
+                                    @foreach (var problem in item.StoredDataCheck.Errors)
+                                    {
+                                        <li>@problem.Message</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                    </td>
+                    <td>@opportunity.PreferredLanguage</td>
+                    <td>@opportunity.Type</td>
+                    <td>@opportunity.SubType</td>
+                    <td class="muted">@opportunity.Description</td>
+                    <td><a class="btn-link" href="@($"opportunities/{opportunity.OppId}")">Edit</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<OpportunityListItem>? items;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            items = await OpportunityService.ListAsync();
+        }
+        catch (ServiceException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

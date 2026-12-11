@@ -1,0 +1,31 @@
+@* Shared page frame: top navigation, page content and footer. *@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="">
+            <span class="brand-mark" aria-hidden="true">Si</span>
+            <span>SiOpp</span>
+        </a>
+        <nav class="topnav" aria-label="Main">
+            <NavLink href="" Match="NavLinkMatch.All">Candidates</NavLink>
+            <NavLink href="opportunities">Opportunities</NavLink>
+            <NavLink href="report">Report</NavLink>
+        </nav>
+    </header>
+
+    <main class="content">
+        @Body
+    </main>
+
+    <footer class="footer">
+        SiOpp &middot; Opportunity Insight Solution &middot; SDEV-435 Applied Software Practice I &middot; Sample data only
+    </footer>
+</div>
+
+@* Shown by blazor.web.js if an interactive page hits an unhandled error. *@
+<div id="blazor-error-ui" role="alert">
+    Something went wrong and this page needs to reload.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss" aria-label="Dismiss">&times;</a>
+</div>
