@@ -1,5 +1,6 @@
 @* Lists every project opportunity. Each stored record is validated as it loads, and any record
-   that fails is flagged here and left out of matching until it is fixed. *@
+   that fails is flagged here and left out of matching until it is fixed. Add, edit and delete are
+   done on the opportunity form. *@
 @page "/opportunities"
 @inject OpportunityService OpportunityService
 
@@ -13,6 +14,19 @@
 <div class="report-actions">
     <a class="btn btn-primary" href="opportunities/new">Add opportunity</a>
 </div>
+
+@if (Deleted == true)
+{
+    <div class="alert alert-success" role="status">
+        <div>
+            The opportunity was deleted.
+            @if (Cleared > 0)
+            {
+                <span>The saved ranking for @Cleared candidate(s) was cleared. Generate the report again to re-rank them.</span>
+            }
+        </div>
+    </div>
+}
 
 @if (error is not null)
 {
@@ -81,6 +95,14 @@ else
 }
 
 @code {
+    /// <summary>Set by the opportunity form after a successful delete, to show a confirmation.</summary>
+    [SupplyParameterFromQuery]
+    public bool? Deleted { get; set; }
+
+    /// <summary>How many candidate rankings the delete cleared.</summary>
+    [SupplyParameterFromQuery]
+    public int? Cleared { get; set; }
+
     private IReadOnlyList<OpportunityListItem>? items;
     private string? error;
 

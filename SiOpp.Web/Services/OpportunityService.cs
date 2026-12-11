@@ -171,6 +171,104 @@ public sealed class OpportunityService
         }
     }
 
+    /// <summary>
+    /// Counts the candidates whose saved ranking includes an opportunity, so the user can be warned
+    /// before deleting it.
+    /// </summary>
+    /// <param name="oppId">The opportunity's OppID.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    public async Task<int> CountRankingsUsingAsync(int oppId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync(cancellationToken);
+            return await ProfilesRanking(db, oppId).CountAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to count rankings that use opportunity {OppId}.", oppId);
+            throw new ServiceException("We couldn't check which candidates use this opportunity. Please try again in a moment.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Permanently deletes an opportunity. Any candidate whose saved ranking includes it has that ranking
+    /// cleared, because a top three with a missing project would be misleading; those candidates are
+    /// ranked again the next time the report is generated. The clearing and the delete are saved in one
+    /// database transaction, so either both happen or neither does. Afterward the database is checked to
+    /// confirm the opportunity is gone and no ranking still points to it (verification).
+    /// </summary>
+    /// <param name="oppId">The opportunity's OppID.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>On success, RelatedChanges holds the number of candidate rankings that were cleared.</returns>
+    public async Task<OperationResult> DeleteAsync(int oppId, CancellationToken cancellationToken = default)
+    {
+        if (oppId <= 0)
+        {
+            return OperationResult.Failure("That opportunity couldn't be found. Go back to the opportunity list.");
+        }
+
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync(cancellationToken);
+            var existing = await db.Opportunities.FirstOrDefaultAsync(o => o.OppId == oppId, cancellationToken);
+            if (existing is null)
+            {
+                return OperationResult.Failure("That opportunity has already been deleted. Go back to the opportunity list.");
+            }
+
+            var affected = await ProfilesRanking(db, oppId).ToListAsync(cancellationToken);
+            foreach (var profile in affected)
+            {
+                profile.ClearMatches();
+            }
+
+            var name = existing.OppName;
+            db.Opportunities.Remove(existing);
+
+            // One SaveChanges = one transaction. EF Core sends the profile updates before the delete,
+            // so the foreign keys never point at a missing opportunity.
+            await db.SaveChangesAsync(cancellationToken);
+
+            var remains = await db.Opportunities.AnyAsync(o => o.OppId == oppId, cancellationToken)
+                || await ProfilesRanking(db, oppId).AnyAsync(cancellationToken);
+            if (remains)
+            {
+                _logger.LogError("Opportunity {OppId} was deleted but is still stored or referenced.", oppId);
+                return OperationResult.Failure("The delete couldn't be verified. Refresh the opportunity list and check whether it is still there.");
+            }
+
+            _logger.LogInformation("Deleted and verified opportunity {OppId}; cleared {Count} candidate ranking(s).", oppId, affected.Count);
+            var message = affected.Count == 0
+                ? $"Deleted {name}."
+                : $"Deleted {name} and cleared the saved ranking for {affected.Count} candidate(s).";
+            return OperationResult.Success(oppId, message, affected.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "Database rejected deleting opportunity {OppId}.", oppId);
+            return OperationResult.Failure("The database rejected the delete. Please try again.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error deleting opportunity {OppId}.", oppId);
+            return OperationResult.Failure("We couldn't delete the opportunity right now. Please try again in a moment.");
+        }
+    }
+
+    /// <summary>Candidate profiles whose saved top three includes the opportunity.</summary>
+    private static IQueryable<CandidateProfile> ProfilesRanking(SiOppDbContext db, int oppId) =>
+        db.CandidateProfiles.Where(p =>
+            p.Match1OpportunityId == oppId || p.Match2OpportunityId == oppId || p.Match3OpportunityId == oppId);
+
     private ValidationResult CheckStored(Opportunity opportunity)
     {
         var check = _validator.Validate(opportunity);

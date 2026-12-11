@@ -1,5 +1,6 @@
-@* Create and update a candidate (Employee + CandidateProfile). Input is validated on the server by
-   CandidateValidator before anything is saved; every problem is shown next to its field. *@
+@* Create, update and delete a candidate (Employee + CandidateProfile). Input is validated on the server
+   by CandidateValidator before anything is saved; every problem is shown next to its field. Deleting
+   asks for confirmation first and can't be undone. *@
 @page "/candidates/new"
 @page "/candidates/{EmployeeId:int}"
 @rendermode InteractiveServer
@@ -86,7 +87,28 @@
                     @(isSaving ? "Saving..." : "Save candidate")
                 </button>
                 <a class="btn" href="">Cancel</a>
+                @if (!IsNew)
+                {
+                    <button type="button" class="btn btn-danger btn-push-right" @onclick="AskToDelete"
+                            disabled="@(isSaving || isDeleting || confirmingDelete)">
+                        Delete candidate
+                    </button>
+                }
             </div>
+
+            @if (confirmingDelete)
+            {
+                <div class="confirm-box" role="alertdialog" aria-labelledby="confirm-delete-title">
+                    <p id="confirm-delete-title"><strong>Delete @storedName?</strong></p>
+                    <p>This permanently removes the candidate, their project preferences and their saved ranking. It can't be undone.</p>
+                    <div class="actions">
+                        <button type="button" class="btn btn-danger" @onclick="DeleteAsync" disabled="@isDeleting">
+                            @(isDeleting ? "Deleting..." : "Yes, delete")
+                        </button>
+                        <button type="button" class="btn" @onclick="CancelDelete" disabled="@isDeleting">Keep candidate</button>
+                    </div>
+                </div>
+            }
 
             @if (message is not null)
             {
@@ -107,7 +129,10 @@
     private string? message;
     private bool isLoading;
     private bool isSaving;
+    private bool isDeleting;
+    private bool confirmingDelete;
     private bool notFound;
+    private string storedName = "this candidate";
     private bool hadStoredProblems;
 
     private bool IsNew => EmployeeId is null;
@@ -134,6 +159,7 @@
 
             employee = item.Employee;
             profile = item.Employee.Profile ?? new CandidateProfile();
+            storedName = string.IsNullOrWhiteSpace(employee.Name) ? "this candidate" : employee.Name;
             if (!item.IsValid)
             {
                 validation = item.StoredDataCheck;
@@ -176,6 +202,45 @@
         finally
         {
             isSaving = false;
+        }
+    }
+
+    /// <summary>Shows the confirmation box. Nothing is deleted until the user confirms.</summary>
+    private void AskToDelete()
+    {
+        message = null;
+        confirmingDelete = true;
+    }
+
+    private void CancelDelete() => confirmingDelete = false;
+
+    /// <summary>Deletes through the service (which verifies the delete), then returns to the list.</summary>
+    private async Task DeleteAsync()
+    {
+        if (isDeleting || EmployeeId is not int id)
+        {
+            return;
+        }
+
+        isDeleting = true;
+        message = null;
+
+        try
+        {
+            var result = await CandidateService.DeleteAsync(id);
+            if (result.Succeeded)
+            {
+                // Only a flag goes in the address, never the candidate's name.
+                Navigation.NavigateTo("/?deleted=true");
+                return;
+            }
+
+            confirmingDelete = false;
+            message = result.Message;
+        }
+        finally
+        {
+            isDeleting = false;
         }
     }
 }

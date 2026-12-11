@@ -37,6 +37,13 @@
         </div>
     }
 
+    @if (Deleted == true)
+    {
+        <div class="alert alert-success" role="status">
+            <div>The candidate was deleted, along with their preferences and saved ranking.</div>
+        </div>
+    }
+
     @if (generateError is not null)
     {
         <div class="alert alert-error" role="alert"><div>@generateError</div></div>
@@ -148,6 +155,10 @@
 </SafeContent>
 
 @code {
+    /// <summary>Set by the candidate form after a successful delete, to show a confirmation.</summary>
+    [SupplyParameterFromQuery]
+    public bool? Deleted { get; set; }
+
     private IReadOnlyList<CandidateListItem>? candidates;
     private readonly HashSet<int> selected = new();
     private ReportGenerationResult? lastResult;

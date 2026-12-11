@@ -215,6 +215,63 @@ public sealed class CandidateService
         }
     }
 
+    /// <summary>
+    /// Permanently deletes a candidate. The candidate's profile and saved ranking are removed with it
+    /// (cascade delete, in the same database transaction). Afterward the database is checked to confirm
+    /// that nothing for the candidate remains (verification).
+    /// </summary>
+    /// <param name="employeeId">The candidate's EmployeeID.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    public async Task<OperationResult> DeleteAsync(int employeeId, CancellationToken cancellationToken = default)
+    {
+        if (employeeId <= 0)
+        {
+            return OperationResult.Failure("That candidate couldn't be found. Go back to the candidate list.");
+        }
+
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync(cancellationToken);
+            var existing = await db.Employees
+                .Include(e => e.Profile)
+                .FirstOrDefaultAsync(e => e.EmployeeId == employeeId, cancellationToken);
+            if (existing is null)
+            {
+                return OperationResult.Failure("That candidate has already been deleted. Go back to the candidate list.");
+            }
+
+            var name = existing.Name;
+            db.Employees.Remove(existing);
+            await db.SaveChangesAsync(cancellationToken);
+
+            // Verification: neither the employee nor the profile should still be stored.
+            var remains = await db.Employees.AnyAsync(e => e.EmployeeId == employeeId, cancellationToken)
+                || await db.CandidateProfiles.AnyAsync(p => p.CandidateId == employeeId, cancellationToken);
+            if (remains)
+            {
+                _logger.LogError("Candidate {EmployeeId} was deleted but is still stored.", employeeId);
+                return OperationResult.Failure("The delete couldn't be verified. Refresh the candidate list and check whether the candidate is still there.");
+            }
+
+            _logger.LogInformation("Deleted and verified candidate {EmployeeId}.", employeeId);
+            return OperationResult.Success(employeeId, $"Deleted {name}.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "Database rejected deleting candidate {EmployeeId}.", employeeId);
+            return OperationResult.Failure("The database rejected the delete. Please try again.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error deleting candidate {EmployeeId}.", employeeId);
+            return OperationResult.Failure("We couldn't delete the candidate right now. Please try again in a moment.");
+        }
+    }
+
     private ValidationResult CheckStored(Employee employee, DateOnly today)
     {
         var check = _validator.Validate(employee, employee.Profile, today);

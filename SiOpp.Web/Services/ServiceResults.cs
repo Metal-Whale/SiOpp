@@ -19,24 +19,31 @@ public sealed class ServiceException : Exception
 }
 
 /// <summary>
-/// Reusable outcome of a save: success with the record's ID, validation problems for the form,
+/// Reusable outcome of a save or delete: success with the record's ID, validation problems for the form,
 /// or a user-safe failure message. Shared by the candidate and opportunity services.
 /// </summary>
 public sealed class OperationResult
 {
-    private OperationResult(bool succeeded, int? id, ValidationResult? validation, string message)
+    private OperationResult(bool succeeded, int? id, ValidationResult? validation, string message, int relatedChanges = 0)
     {
         Succeeded = succeeded;
         Id = id;
         Validation = validation;
         Message = message;
+        RelatedChanges = relatedChanges;
     }
 
     /// <summary>True if the record was saved and verified.</summary>
     public bool Succeeded { get; }
 
-    /// <summary>ID of the saved record.</summary>
+    /// <summary>ID of the saved or deleted record.</summary>
     public int? Id { get; }
+
+    /// <summary>
+    /// Number of other records the operation had to change, for example candidate rankings cleared
+    /// when an opportunity is deleted. Zero for a plain save.
+    /// </summary>
+    public int RelatedChanges { get; }
 
     /// <summary>Validation problems, when the input was rejected.</summary>
     public ValidationResult? Validation { get; }
@@ -44,8 +51,9 @@ public sealed class OperationResult
     /// <summary>Message to show the user.</summary>
     public string Message { get; }
 
-    /// <summary>The record was saved and its stored copy verified.</summary>
-    public static OperationResult Success(int id, string message) => new(true, id, null, message);
+    /// <summary>The record was saved (or deleted) and the result verified in the database.</summary>
+    public static OperationResult Success(int id, string message, int relatedChanges = 0) =>
+        new(true, id, null, message, relatedChanges);
 
     /// <summary>The input failed validation; nothing was saved.</summary>
     public static OperationResult Invalid(ValidationResult validation) =>

@@ -32,8 +32,12 @@ candidates and 12 sample opportunities from the design mockups, and verifies eve
 2. The **Report** page shows each candidate's top three opportunities with scores. Select **Export CSV** to download it.
 3. Close the app and start it again: each candidate card still shows its top match, and the report is still
    there, because the results are stored in the database.
-4. Use **Add candidate**, **Edit**, and the **Opportunities** page to create and update records. Try invalid
+4. Use **Add candidate**, **Edit**, and the **Opportunities** page to create, update and delete records. Try invalid
    input (a future date of birth, a short phone number, `<script>` in a name) to see validation.
+5. To delete, open a record with **Edit** and select **Delete candidate** or **Delete opportunity**, then confirm.
+   Deleting a candidate also removes their preferences and saved ranking. Deleting an opportunity clears the
+   saved ranking of any candidate it appeared in (the confirmation says how many), so generate the report again
+   afterward.
 
 ### Run the tests
 
@@ -56,7 +60,7 @@ Server=.\\SQLEXPRESS;Database=SiOpp;Trusted_Connection=True;TrustServerCertifica
 | **Data stored when the program isn't running** | SQL Server database `SiOpp`. Candidates, profiles and opportunities persist, and each report run saves the top three to `Employee.CandidateProfile` (`Match_1/2/3_OppID`, scores, `Last_Matched_Utc`). On restart, the candidate cards and the Report page read those saved results. |
 | **Validation of user input** | `CandidateValidator` and `OpportunityValidator` check every field on the server before saving (required fields, lengths, allowed characters, phone and email format, date of birth range, allowed choices). All problems are shown at once, next to their fields. |
 | **Validation of stored data** | The same validators check records **read from the database**: at startup (all records, summary shown on the Candidates page and in the log), when lists load (invalid records are flagged), and before matching (invalid records are skipped and reported). |
-| **Verification** | After every save, the stored copy is read back and compared with what was submitted. After a report run, the saved rankings are read back and compared with the calculated ones. 44 unit tests verify the rules. |
+| **Verification** | After every save, the stored copy is read back and compared with what was submitted. After every delete, the database is checked to confirm the record is gone and nothing still points to it. After a report run, the saved rankings are read back and compared with the calculated ones. 44 unit tests verify the rules. |
 | **Reusable code (3+)** | See **Reusable code** below. |
 | **In-code documentation** | XML doc comments on every class and public member (SiOpp.Core builds an XML documentation file and warns if any public member is undocumented), plus comments on each Razor page and on non-obvious logic. |
 

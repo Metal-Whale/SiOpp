@@ -246,11 +246,28 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .btn-primary:hover:not(:disabled) { background: var(--brand-strong); }
 .btn-large { padding: 0.75rem 1.5rem; font-size: 1.05rem; }
 .btn-small { padding: 0.3rem 0.75rem; font-size: 0.85rem; }
+.btn-danger { background: #fff; border-color: #e3a79f; color: var(--error); }
+.btn-danger:hover:not(:disabled) { background: var(--error-soft); }
+.confirm-box .btn-danger { background: var(--error); border-color: var(--error); color: #fff; }
+.confirm-box .btn-danger:hover:not(:disabled) { background: #861f13; }
+.btn-push-right { margin-left: auto; }
 .btn-link { color: var(--accent); font-weight: 600; font-size: 0.9rem; text-decoration: none; }
 .btn-link:hover { text-decoration: underline; }
 
 .status { margin: 0.75rem 0 0; font-weight: 600; font-size: 0.9rem; }
 .status-error { color: var(--error); }
+
+/* Delete confirmation */
+.confirm-box {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #f2c3bd;
+    border-radius: 8px;
+    background: var(--error-soft);
+    color: var(--text);
+}
+
+.confirm-box p { margin: 0 0 0.4rem; }
 
 /* Alerts */
 .alert {
